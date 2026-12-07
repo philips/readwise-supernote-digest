@@ -16,7 +16,9 @@
 #        am start -n com.ratta.settings/.SettingsActivity \
 #                 -a com.ratta.settings.application.PluginManagerFragment
 #   3. tap: "Add Plugin" (or "Choose Installation Package" / "Select Plugin Package") -> the .snplg file -> "Install"
-#      (uiautomator dump + XML parsing finds coordinates each time)
+#      (uiautomator dump + XML parsing finds coordinates each time). The picker is a paginated
+#      grid ("1 / 2" indicator); we page forward via the arrow right of the indicator until the
+#      target .snplg is visible.
 #   4. wait for "PluginInstallManager: Install Success" in logcat
 #
 # Re-installing over an existing plugin with the same pluginID is an
@@ -91,6 +93,54 @@ ui_dump() {
   return 1
 }
 
+# True if the current dump has a node whose text equals the label.
+ui_has_text() {
+  python3 - "$UIXML" "$1" <<'EOF'
+import re, sys
+xml, target = open(sys.argv[1]).read(), sys.argv[2]
+for node in re.findall(r'<node [^>]*?/?>', xml):
+    m = re.search(r'text="([^"]*)"', node)
+    if m and m.group(1) == target:
+        sys.exit(0)
+sys.exit(1)
+EOF
+}
+
+# Turn the picker to the next page: find the "N / M" page indicator, then tap the
+# nearest clickable node on the same row to its right (the next-page arrow). The
+# firmware renders it as two arrows (next, last); we take the closer one. Fails
+# (non-zero, no tap) when there is no indicator or no arrow to its right, i.e.
+# the last page or an unexpected layout.
+ui_next_page() {
+  local pt
+  pt=$(python3 - "$UIXML" <<'EOF'
+import re, sys
+xml = open(sys.argv[1]).read()
+nodes = []
+for node in re.findall(r'<node [^>]*?/?>', xml):
+    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+    if not b:
+        continue
+    t = re.search(r'text="([^"]*)"', node)
+    c = re.search(r'clickable="([^"]*)"', node)
+    nodes.append((t.group(1) if t else '', c.group(1) if c else 'false', *map(int, b.groups())))
+ind = next((n for n in nodes if re.fullmatch(r'\d+[\s\xa0]*/[\s\xa0]*\d+', n[0])), None)
+if ind is None:
+    sys.exit(1)
+_, _, ix1, iy1, ix2, iy2 = ind
+icy = (iy1 + iy2) // 2
+cands = [n for n in nodes if n[1] == 'true' and n[3] < icy < n[5] and n[2] >= ix2]
+if not cands:
+    sys.exit(1)
+n = min(cands, key=lambda n: n[2])
+print((n[2] + n[4]) // 2, (n[3] + n[5]) // 2)
+EOF
+  ) || return 1
+  set -- $pt
+  adb shell input tap "$1" "$2"
+  sleep 1.5
+}
+
 # Tap the first visible node whose text equals any supplied label. Firmware has
 # renamed "Add Plugin" to "Choose Installation Package" on some versions, and to
 # "Select Plugin Package" on the firmware with the unified plugin coordinate system.
@@ -137,9 +187,20 @@ step "tap: Add Plugin / Choose Installation Package / Select Plugin Package"
 ui_dump
 ui_tap_text "Add Plugin" "Choose Installation Package" "Select Plugin Package"
 
-step "tap: $NAME"
+step "tap: $NAME (paging through the picker if needed)"
 ui_dump
-ui_tap_text "$NAME"
+paged=0
+for i in $(seq 1 12); do
+  if ui_has_text "$NAME"; then
+    ui_tap_text "$NAME"
+    paged=1
+    break
+  fi
+  # Can't advance any further (last page): the file isn't in this folder.
+  ui_next_page || break
+  ui_dump
+done
+[ "$paged" = 1 ] || { echo "$NAME not found on any picker page" >&2; exit 1; }
 
 step "tap: Install"
 ui_dump
