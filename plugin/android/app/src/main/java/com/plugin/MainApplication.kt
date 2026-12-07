@@ -22,6 +22,7 @@ class MainApplication : Application(), ReactApplication {
               // add(MyReactNativePackage())
               add(KnowledgeProviderPackage())
               add(DocumentMetadataPackage())
+              add(ClipboardPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

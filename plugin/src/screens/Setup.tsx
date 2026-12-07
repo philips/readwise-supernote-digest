@@ -4,6 +4,7 @@ import {validateToken, ReadwiseAuthError} from '../readwise/client';
 import {syncHighlights} from '../readwise/sync';
 import {setSetting} from '../db';
 import {SettingsKey} from '../db/schema';
+import {getClipboardText} from '../lib/clipboard';
 import {ensureInternetPermission} from '../lib/permissions';
 import {
   BodyText,
@@ -31,6 +32,17 @@ export default function Setup({onComplete, log}: Props): React.JSX.Element {
     setError(message);
     setStatus(null);
     log(message);
+  };
+
+  const handlePaste = async () => {
+    const text = await getClipboardText();
+    if (text && text.trim().length > 0) {
+      setToken(text.trim());
+      setError(null);
+      setStatus('Pasted from clipboard.');
+    } else {
+      fail('Clipboard is empty or could not be read. Copy the token first.');
+    }
   };
 
   const handleConnect = async () => {
@@ -85,6 +97,11 @@ export default function Setup({onComplete, log}: Props): React.JSX.Element {
     <>
       <SectionLabel>Readwise access token</SectionLabel>
       <TextField value={token} onChangeText={setToken} placeholder="Paste your Readwise API token" />
+      <ListRow
+        title="Paste from clipboard"
+        meta="Insert the token you copied, without typing it"
+        onPress={handlePaste}
+      />
       <PrimaryButton label={busy ? 'Connecting…' : 'Connect'} onPress={handleConnect} />
       {error ? <StatusText>{error}</StatusText> : null}
       {status ? <StatusText>{status}</StatusText> : null}
