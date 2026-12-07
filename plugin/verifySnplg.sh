@@ -85,6 +85,7 @@ if permissions != wanted:
 # See the header: an empty list installs fine and breaks at runtime.
 packages = sorted(config.get('reactPackages', []))
 wanted_packages = sorted([
+    'com.plugin.ClipboardPackage',
     'com.plugin.DocumentMetadataPackage',
     'com.plugin.KnowledgeProviderPackage',
     'org.pgsqlite.SQLitePluginPackage',
@@ -120,7 +121,8 @@ UNEXPECTED_SO="$(grep -E '\.so$' <<<"$NPK_ENTRIES" | grep -vxF 'lib/arm64-v8a/li
 NPK_DIR="$TMP/npk"
 mkdir -p "$NPK_DIR"
 unzip -q "$NPK" -d "$NPK_DIR"
-for cls in com/plugin/DocumentMetadataPackage com/plugin/DocumentMetadataModule \
+for cls in com/plugin/ClipboardPackage com/plugin/ClipboardModule \
+           com/plugin/DocumentMetadataPackage com/plugin/DocumentMetadataModule \
            com/plugin/KnowledgeProviderPackage com/plugin/KnowledgeProviderModule \
            com/plugin/docmeta/PdfMetadataReader com/plugin/docmeta/EpubMetadataReader \
            org/pgsqlite/SQLitePluginPackage; do
